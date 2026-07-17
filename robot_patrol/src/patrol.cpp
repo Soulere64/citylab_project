@@ -44,13 +44,27 @@ private:
   }
 
   bool obstacle_in_front() {
-    int front_index = last_scan_->ranges.size() / 2;
-    float front_range = last_scan_->ranges[front_index];
+    const float robot_half_width = 0.10f; // m
+    const float threshold = 0.35f;        // m
 
-    if (std::isinf(front_range) || std::isnan(front_range)) {
-      return false;
+    float half_angle = std::atan2(robot_half_width, threshold);
+    int window = static_cast<int>(half_angle / last_scan_->angle_increment);
+
+    int center = last_scan_->ranges.size() / 2;
+    int start = std::max(0, center - window);
+    int end = std::min(static_cast<int>(last_scan_->ranges.size()) - 1,
+                       center + window);
+
+    for (int i = start; i <= end; ++i) {
+      float r = last_scan_->ranges[i];
+      if (std::isinf(r) || std::isnan(r)) {
+        continue;
+      }
+      if (r < threshold) {
+        return true;
+      }
     }
-    return front_range < 0.35;
+    return false;
   }
 
   void find_safest_direction() {
