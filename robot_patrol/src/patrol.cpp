@@ -1,6 +1,7 @@
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include <algorithm>
 #include <cmath>
 
 using namespace std::chrono_literals;
@@ -9,11 +10,11 @@ class Patrol : public rclcpp::Node {
 public:
   Patrol() : Node("patrol") {
     laser_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
-        "/fastbot_1/scan", 10,
+        "/scan", rclcpp::SensorDataQoS(),
         std::bind(&Patrol::laser_callback, this, std::placeholders::_1));
 
-    cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
-        "/fastbot_1/cmd_vel", 10);
+    cmd_pub_ =
+        this->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
 
     control_timer_ =
         this->create_wall_timer(100ms, std::bind(&Patrol::control_loop, this));
@@ -43,19 +44,24 @@ private:
     cmd_pub_->publish(cmd);
   }
 
+  int index_from_angle(float angle) {
+    int n = last_scan_->ranges.size();
+    int i = static_cast<int>((angle - last_scan_->angle_min) /
+                             last_scan_->angle_increment);
+    return ((i % n) + n) % n;
+  }
+
   bool obstacle_in_front() {
-    const float robot_half_width = 0.10f; // m
-    const float threshold = 0.35f;        // m
+    const float robot_half_width = 0.10f;
+    const float threshold = 0.35f;
 
     float half_angle = std::atan2(robot_half_width, threshold);
     int window = static_cast<int>(half_angle / last_scan_->angle_increment);
+    int center = index_from_angle(0.0f);
+    int n = last_scan_->ranges.size();
 
-    int center = last_scan_->ranges.size() / 2;
-    int start = std::max(0, center - window);
-    int end = std::min(static_cast<int>(last_scan_->ranges.size()) - 1,
-                       center + window);
-
-    for (int i = start; i <= end; ++i) {
+    for (int k = -window; k <= window; ++k) {
+      int i = ((center + k) % n + n) % n;
       float r = last_scan_->ranges[i];
       if (std::isinf(r) || std::isnan(r)) {
         continue;
@@ -68,17 +74,16 @@ private:
   }
 
   void find_safest_direction() {
-    float max_range = 0.0;
+    float max_range = 0.0f;
     int best_index = -1;
+    int n = last_scan_->ranges.size();
 
-    int start_index =
-        (-M_PI / 2 - last_scan_->angle_min) / last_scan_->angle_increment;
-    int end_index =
-        (M_PI / 2 - last_scan_->angle_min) / last_scan_->angle_increment;
+    int window = static_cast<int>((M_PI / 2) / last_scan_->angle_increment);
+    int center = index_from_angle(0.0f);
 
-    for (int i = start_index; i <= end_index; ++i) {
+    for (int k = -window; k <= window; ++k) {
+      int i = ((center + k) % n + n) % n;
       float r = last_scan_->ranges[i];
-
       if (std::isinf(r) || std::isnan(r)) {
         continue;
       }
@@ -88,8 +93,17 @@ private:
       }
     }
 
-    direction_ =
-        last_scan_->angle_min + best_index * last_scan_->angle_increment;
+    if (best_index < 0) {
+      direction_ = 0.0f;
+      return;
+    }
+
+    float angle =
+        best_index * last_scan_->angle_increment + last_scan_->angle_min;
+    if (angle > M_PI) {
+      angle -= 2 * M_PI;
+    }
+    direction_ = angle;
   }
 
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr laser_sub_;
