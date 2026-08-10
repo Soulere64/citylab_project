@@ -14,11 +14,11 @@ class Patrol : public rclcpp::Node {
 public:
   Patrol() : Node("patrol_with_service") {
     laser_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
-        "/fastbot_1/scan", 10,
+        "/scan", 10,
         std::bind(&Patrol::laser_callback, this, std::placeholders::_1));
 
     cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
-        "/fastbot_1/cmd_vel", 10);
+        "/cmd_vel", 10);
 
     client_ = this->create_client<GetDirection>("/direction_service");
 

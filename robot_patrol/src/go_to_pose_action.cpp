@@ -29,11 +29,11 @@ public:
         std::bind(&GoToPoseAction::handle_accepted, this, _1));
 
     odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
-        "/fastbot_1/odom", 10,
+        "/odom", 10,
         std::bind(&GoToPoseAction::odom_callback, this, _1));
 
     cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
-        "/fastbot_1/cmd_vel", 10);
+        "/cmd_vel", 10);
 
     RCLCPP_INFO(this->get_logger(), "Action Server Ready");
   }

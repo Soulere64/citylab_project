@@ -24,7 +24,7 @@ public:
 private:
   static constexpr double kFrontThreshold = 0.35; // meters
   static constexpr double kDeg = M_PI / 180.0;
-
+  static constexpr double kUsefulRange = 3.0;     
   rclcpp::Service<GetDirection>::SharedPtr service_;
 
   // Converts an angle (rad, robot frame) into a valid index of scan.ranges.
@@ -41,11 +41,11 @@ private:
   // so they are clamped to range_max instead of breaking the sum.
   static double safe_range(const LaserScan &scan, int index) {
     const float r = scan.ranges[index];
-    if (!std::isfinite(r) || r > scan.range_max) {
-      return scan.range_max;
+    if (!std::isfinite(r) || r > kUsefulRange) {
+      return kUsefulRange;
     }
-    if (r < scan.range_min) {
-      return scan.range_min;
+    if (r < 0.05f) {
+      return kUsefulRange;
     }
     return static_cast<double>(r);
   }
@@ -85,7 +85,8 @@ private:
     const double total_dist_sec_front = sum_section(scan, -30.0 * kDeg, 30.0 * kDeg);
     const double total_dist_sec_left = sum_section(scan, 30.0 * kDeg, 90.0 * kDeg);
 
-    const double front_dist = safe_range(scan, index_from_angle(scan, 0.0));
+    const double front_dist = sum_section(scan, -10.0 * kDeg, 10.0 * kDeg) /
+                              (20.0 * kDeg / scan.angle_increment + 1.0);
 
     if (front_dist > kFrontThreshold) {
       response->direction = "forward";

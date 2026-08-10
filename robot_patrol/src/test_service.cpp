@@ -23,7 +23,7 @@ public:
     }
 
     laser_sub_ = this->create_subscription<LaserScan>(
-        "/fastbot_1/scan", 10,
+        "/scan", 10,
         std::bind(&TestService::laser_callback, this, std::placeholders::_1));
 
     RCLCPP_INFO(this->get_logger(), "Service Client Ready");
@@ -41,7 +41,8 @@ private:
     request_pending_ = true;
     RCLCPP_INFO(this->get_logger(), "Service Request");
 
-    // Asynchronous call: calling the service synchronously from inside this callback would block the executor that has to process the response.
+    // Asynchronous call: calling the service synchronously from inside this
+    // callback would block the executor that has to process the response.
     client_->async_send_request(
         request, [this](rclcpp::Client<GetDirection>::SharedFuture future) {
           RCLCPP_INFO(this->get_logger(), "Service Response: %s",
