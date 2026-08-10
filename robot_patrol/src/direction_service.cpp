@@ -24,7 +24,9 @@ public:
 private:
   static constexpr double kFrontThreshold = 0.35; // meters
   static constexpr double kDeg = M_PI / 180.0;
-  static constexpr double kUsefulRange = 3.0;     
+  static constexpr double kUsefulRange = 3.0;
+  static constexpr double kLidarOffset = 0.0;
+
   rclcpp::Service<GetDirection>::SharedPtr service_;
 
   // Converts an angle (rad, robot frame) into a valid index of scan.ranges.
@@ -32,8 +34,8 @@ private:
   // when angle_min == -pi (simulation).
   static int index_from_angle(const LaserScan &scan, double angle) {
     const int n = static_cast<int>(scan.ranges.size());
-    int index = static_cast<int>(
-        std::round((angle - scan.angle_min) / scan.angle_increment));
+    int index = static_cast<int>(std::round(
+        (angle + kLidarOffset - scan.angle_min) / scan.angle_increment));
     return ((index % n) + n) % n; // circular wrap, always positive
   }
 
@@ -67,8 +69,9 @@ private:
     return total;
   }
 
-  void direction_callback(const std::shared_ptr<GetDirection::Request> request,
-                          const std::shared_ptr<GetDirection::Response> response) {
+  void
+  direction_callback(const std::shared_ptr<GetDirection::Request> request,
+                     const std::shared_ptr<GetDirection::Response> response) {
     RCLCPP_INFO(this->get_logger(), "Service Requested");
     const LaserScan &scan = request->laser_data;
 
@@ -81,9 +84,12 @@ private:
     }
 
     // Three 60-degree sections covering the front 180 degrees of the robot.
-    const double total_dist_sec_right = sum_section(scan, -90.0 * kDeg, -30.0 * kDeg);
-    const double total_dist_sec_front = sum_section(scan, -30.0 * kDeg, 30.0 * kDeg);
-    const double total_dist_sec_left = sum_section(scan, 30.0 * kDeg, 90.0 * kDeg);
+    const double total_dist_sec_right =
+        sum_section(scan, -90.0 * kDeg, -30.0 * kDeg);
+    const double total_dist_sec_front =
+        sum_section(scan, -30.0 * kDeg, 30.0 * kDeg);
+    const double total_dist_sec_left =
+        sum_section(scan, 30.0 * kDeg, 90.0 * kDeg);
 
     const double front_dist = sum_section(scan, -10.0 * kDeg, 10.0 * kDeg) /
                               (20.0 * kDeg / scan.angle_increment + 1.0);
