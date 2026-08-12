@@ -17,8 +17,8 @@ public:
         "/scan", 10,
         std::bind(&Patrol::laser_callback, this, std::placeholders::_1));
 
-    cmd_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
-        "/cmd_vel", 10);
+    cmd_pub_ =
+        this->create_publisher<geometry_msgs::msg::Twist>("/cmd_vel", 10);
 
     client_ = this->create_client<GetDirection>("/direction_service");
 
@@ -30,6 +30,8 @@ public:
       RCLCPP_INFO(this->get_logger(), "Waiting for /direction_service...");
     }
 
+    turn_until_ = this->now();
+
     control_timer_ =
         this->create_wall_timer(100ms, std::bind(&Patrol::control_loop, this));
 
@@ -39,6 +41,7 @@ public:
 private:
   static constexpr double kLinearSpeed = 0.1;
   static constexpr double kAngularSpeed = 0.5;
+  static constexpr double kTurnHoldSeconds = 1.0;
 
   void laser_callback(const sensor_msgs::msg::LaserScan::SharedPtr msg) {
     last_scan_ = msg;
@@ -78,11 +81,24 @@ private:
     geometry_msgs::msg::Twist cmd;
     cmd.linear.x = kLinearSpeed;
 
-    if (direction_ == "left") {
+    // Once a turn starts, hold it for a minimum duration. Without this the
+    // robot flips between forward and left at sensor rate, turning only a few
+    // degrees at a time and never clearing the obstacle.
+    if (direction_ != "forward") {
+      turning_direction_ = direction_;
+      turn_until_ =
+          this->now() + rclcpp::Duration::from_seconds(kTurnHoldSeconds);
+    }
+
+    const std::string active = (this->now() < turn_until_)
+                                   ? turning_direction_
+                                   : std::string("forward");
+
+    if (active == "left") {
       cmd.angular.z = kAngularSpeed;
-    } else if (direction_ == "right") {
+    } else if (active == "right") {
       cmd.angular.z = -kAngularSpeed;
-    } else { // "forward"
+    } else {
       cmd.angular.z = 0.0;
     }
 
@@ -97,6 +113,8 @@ private:
   sensor_msgs::msg::LaserScan::SharedPtr last_scan_;
   std::string direction_ = "forward";
   bool request_pending_ = false;
+  std::string turning_direction_ = "forward";
+  rclcpp::Time turn_until_;
 };
 
 int main(int argc, char *argv[]) {

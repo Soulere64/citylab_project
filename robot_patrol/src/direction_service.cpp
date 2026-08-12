@@ -2,6 +2,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -91,8 +92,11 @@ private:
     const double total_dist_sec_left =
         sum_section(scan, 30.0 * kDeg, 90.0 * kDeg);
 
-    const double front_dist = sum_section(scan, -10.0 * kDeg, 10.0 * kDeg) /
-                              (20.0 * kDeg / scan.angle_increment + 1.0);
+    double front_dist = kUsefulRange;
+    for (double a = -20.0 * kDeg; a <= 20.0 * kDeg; a += scan.angle_increment) {
+      front_dist =
+          std::min(front_dist, safe_range(scan, index_from_angle(scan, a)));
+    }
 
     if (front_dist > kFrontThreshold) {
       response->direction = "forward";
